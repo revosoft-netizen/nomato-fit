@@ -783,7 +783,6 @@ function viewEntrenar(){
       <h3>📋 Rutina semanal</h3>
       ${cards}
     </div>
-    ${cardioCard()}
     <div class="card">
       <h3>🗒️ Historial reciente</h3>
       ${historyList()}
@@ -791,7 +790,22 @@ function viewEntrenar(){
   `;
 }
 const CARDIO_TYPES=['Correr','Cinta','Bici','Spinning','Elíptica','Caminata','Natación','Remo','Intermitente 15×15','Soga','Otro'];
-function cardioList(){ return S.workouts.filter(w=>w.type==='cardio'); }
+function sessionCardioBlock(){
+  const c=(session.ref&&session.ref.cardio)||{};
+  const set=(k,v)=>`if(session.ref){session.ref.cardio=Object.assign(session.ref.cardio||{},{${k}:${v}});session.ref._m=Date.now();saveSoon();}`;
+  return `<div class="ex" style="border-color:#bcd0e6;background:rgba(59,110,165,.05)">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="tag cardio">CARDIO</span><b style="font-size:15px">Cardio de esta sesión</b></div>
+    <div class="grid2">
+      <div class="field" style="margin-bottom:10px"><label class="fl">Tipo</label><select onchange="${set('tipo','this.value')}">${CARDIO_TYPES.map(t=>`<option ${t===(c.tipo||'Cinta')?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="field" style="margin-bottom:10px"><label class="fl">Intensidad</label><select onchange="${set('int','this.value')}">${['Suave','Moderada','Intensa'].map(t=>`<option ${t===(c.int||'Moderada')?'selected':''}>${t}</option>`).join('')}</select></div>
+    </div>
+    <div class="grid2">
+      <div class="field" style="margin-bottom:0"><label class="fl">Minutos</label><input type="number" inputmode="numeric" min="0" placeholder="0" value="${c.min||''}" oninput="${set('min','+this.value||0')}${'if(session.ref&&session.ref.cardio&&!session.ref.cardio.tipo){session.ref.cardio.tipo=\'Cinta\';session.ref.cardio.int=session.ref.cardio.int||\'Moderada\';}'}"></div>
+      <div class="field" style="margin-bottom:0"><label class="fl">Km (opcional)</label><input type="number" inputmode="decimal" min="0" step="0.01" placeholder="–" value="${c.km||''}" oninput="${set('km','+this.value||null')}"></div>
+    </div>
+  </div>`;
+}
+function cardioList(){ return S.workouts.filter(w=>w.cardio && +w.cardio.min>0); }
 function cardioCard(){
   const ws=weekStartStr(), td=todayStr();
   const wk=cardioList().filter(w=>w.date>=ws);
@@ -886,7 +900,7 @@ function historyList(){
     const tag=w.type==='gym'?'<span class="tag gym">GYM</span>':w.type==='cardio'?'<span class="tag cardio">CARDIO</span>':'<span class="tag soccer">FÚTBOL</span>';
     return `<div class="daycard" onclick="viewWorkout('${w.id}')">
       <div class="dd" style="background:var(--card);color:var(--muted);font-size:11px">${w.date.slice(5).replace('-','/')}</div>
-      <div class="dn"><b>${w.name}</b><span>${w.type==='cardio'? '🏃 '+cardioSummary(w) : w.type==='gym'? (w.exercises||[]).length+' ejercicios · '+fmt(vol)+' kg vol.':'⚽ '+(w.soccer?.goals||0)+' goles · 🅰️ '+(w.soccer?.assists||0)+' asist.'}</span></div>
+      <div class="dn"><b>${w.name}</b><span>${w.type==='cardio'? '🏃 '+cardioSummary(w) : w.type==='gym'? (w.exercises||[]).length+' ejercicios · '+fmt(vol)+' kg vol.'+(w.cardio&&+w.cardio.min>0?' · 🏃 '+w.cardio.min+' min':''):'⚽ '+(w.soccer?.goals||0)+' goles · 🅰️ '+(w.soccer?.assists||0)+' asist.'}</span></div>
       ${tag}
     </div>`;
   }).join('');
@@ -973,6 +987,7 @@ function openSessionModal(){
         <div id="sets-${ei}">${ex.sets.map((s,si)=>setRow(ei,si,s)).join('')}</div>
         <button class="miniadd" onclick="addSet(${ei})">+ añadir serie</button>
       </div>`).join('') +
+      sessionCardioBlock() +
       `<div class="field"><label class="fl">Notas de la sesión</label><input id="wNote" value="${((session.ref&&session.ref.note)||'').replace(/"/g,'&quot;')}" oninput="if(session.ref)session.ref.note=this.value;saveSoon()" placeholder="Sensaciones, PRs..."></div>`;
   }
   showModal(`<div class="mhead"><h3>${session.name}</h3><button class="x" onclick="closeSession()">✕</button></div>
@@ -1000,7 +1015,7 @@ function rmSet(ei,si){ const ex=session.exercises[ei]; if(ex.sets.length<=1)retu
 function closeSession(){
   if(session && session.type==='gym' && session.ref){
     const w=session.ref;
-    const hasData=(w.exercises||[]).some(ex=>(ex.sets||[]).some(s=>s.r!==''&&s.r!=null));
+    const hasData=(w.exercises||[]).some(ex=>(ex.sets||[]).some(s=>s.r!==''&&s.r!=null)) || !!(w.cardio&&+w.cardio.min>0);
     if(!hasData && !w.done){ S.workouts=S.workouts.filter(x=>x.id!==w.id); save(); }
   }
   session=null; closeModal(); setView(currentView);
@@ -1041,6 +1056,7 @@ function viewWorkout(id){
   } else {
     body=(w.exercises||[]).map(ex=>`<div class="ex"><b>${ex.n}</b><div style="margin-top:6px">${
       (ex.sets||[]).map((s,i)=>`<span class="pill" style="margin:3px 3px 0 0">S${i+1}: ${s.w||0}kg × ${s.r||0}</span>`).join('')||'<span class="sub">sin series</span>'}</div></div>`).join('');
+    if(w.cardio&&+w.cardio.min>0) body+=`<div class="note">🏃 Cardio: ${w.cardio.tipo||''} · ${cardioSummary(w)}</div>`;
     if(w.note) body+=`<div class="note">📝 ${w.note}</div>`;
   }
   showModal(`<div class="mhead"><h3>${w.name}</h3><button class="x" onclick="closeModal()">✕</button></div>
@@ -1153,7 +1169,7 @@ function progVolumen(){
 
 function progCardio(){
   const list=cardioList().slice().sort((a,b)=>b.date.localeCompare(a.date));
-  if(!list.length){ $('#progBody').innerHTML='<div class="card"><div class="empty">Todavía no registraste cardio.<br>Usá "Registrar cardio" en Entrenar.</div></div>'; return; }
+  if(!list.length){ $('#progBody').innerHTML='<div class="card"><div class="empty">Todavía no registraste cardio.<br>Cargalo dentro de la sesión del día, debajo de los ejercicios.</div></div>'; return; }
   const weeks={};
   list.forEach(w=>{ const d=new Date(w.date); const onejan=new Date(d.getFullYear(),0,1);
     const wk=d.getFullYear()+'-S'+String(Math.ceil(((d-onejan)/86400000+onejan.getDay()+1)/7)).padStart(2,'0');
