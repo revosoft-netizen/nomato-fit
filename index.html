@@ -73,6 +73,7 @@ label.fl{font-size:12px;color:var(--muted);display:block;margin:0 0 6px;font-wei
 .pill.on{background:rgba(46,59,34,.1);border-color:rgba(46,59,34,.35);color:var(--green)}
 .tag{font-size:10.5px;padding:3px 9px;border-radius:5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
 .tag.gym{background:rgba(46,59,34,.13);color:var(--green)}
+.tag.cardio{background:rgba(59,110,165,.15);color:#2f5f93}
 .tag.soccer{background:rgba(199,154,63,.18);color:var(--gold-d)}
 .tag.rest{background:#ece6d8;color:var(--muted)}
 .daycard{display:flex;align-items:center;gap:13px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);margin-bottom:10px;cursor:pointer;transition:.12s}
@@ -782,13 +783,63 @@ function viewEntrenar(){
       <h3>📋 Rutina semanal</h3>
       ${cards}
     </div>
+    ${cardioCard()}
     <div class="card">
       <h3>🗒️ Historial reciente</h3>
       ${historyList()}
     </div>
   `;
 }
-function icon(n,s){s=s||22;const I={dumbbell:'<line x1="6" y1="12" x2="18" y2="12"/><line x1="6" y1="8" x2="6" y2="16"/><line x1="3" y1="10" x2="3" y2="14"/><line x1="18" y1="8" x2="18" y2="16"/><line x1="21" y1="10" x2="21" y2="14"/>',chart:'<polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/>',book:'<path d="M3 4.5h6a3 3 0 0 1 3 3V20a2.5 2.5 0 0 0-2.5-2.5H3z"/><path d="M21 4.5h-6a3 3 0 0 0-3 3V20a2.5 2.5 0 0 1 2.5-2.5H21z"/>',settings:'<line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.2"/><circle cx="15" cy="16" r="2.2"/>',ball:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.7 2.7-1.4 4.5H9.7L8.3 10.2z"/><path d="M12 3.2v4.3M4.2 9.6l4 1.1M19.8 9.6l-4 1.1M7.2 18.8l2.4-3.6M16.8 18.8l-2.4-3.6"/>',moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'};return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block">'+(I[n]||'')+'</svg>';}
+const CARDIO_TYPES=['Correr','Cinta','Bici','Spinning','Elíptica','Caminata','Natación','Remo','Intermitente 15×15','Soga','Otro'];
+function cardioList(){ return S.workouts.filter(w=>w.type==='cardio'); }
+function cardioCard(){
+  const ws=weekStartStr(), td=todayStr();
+  const wk=cardioList().filter(w=>w.date>=ws);
+  const mins=wk.reduce((a,w)=>a+(+w.cardio?.min||0),0), km=wk.reduce((a,w)=>a+(+w.cardio?.km||0),0);
+  const today=cardioList().filter(w=>w.date===td);
+  return `<div class="card">
+    <h3>🏃 Cardio</h3>
+    <div class="row" style="margin-bottom:12px">
+      <div class="stat" style="flex:1"><div class="v">${mins}<small>min</small></div><div class="l">Esta semana</div></div>
+      <div class="stat" style="flex:1"><div class="v">${fmt(km,1)}<small>km</small></div><div class="l">Distancia</div></div>
+      <div class="stat" style="flex:1"><div class="v">${wk.length}</div><div class="l">Sesiones</div></div>
+    </div>
+    ${today.map(w=>`<div class="daycard" onclick="viewWorkout('${w.id}')"><div class="dd" style="background:#2f5f93;color:#fff">${icon('heart',22)}</div><div class="dn"><b>Hoy · ${w.cardio?.tipo||'Cardio'}</b><span>${cardioSummary(w)}</span></div><span class="tag cardio">✓</span></div>`).join('')}
+    <button class="btn full" onclick="openCardio()">＋ Registrar cardio</button>
+  </div>`;
+}
+function cardioSummary(w){ const c=w.cardio||{}; return [c.min?c.min+' min':'', c.km?fmt(+c.km,2)+' km':'', c.int||'', c.fc?c.fc+' ppm':'', c.kcal?c.kcal+' kcal':''].filter(Boolean).join(' · '); }
+function openCardio(id){
+  const w=id?S.workouts.find(x=>x.id===id):null; const c=(w&&w.cardio)||{};
+  showModal(`<div class="mhead"><h3>${w?'Editar cardio':'Registrar cardio'}</h3><button class="x" onclick="closeModal()">✕</button></div>
+    <div class="grid2">
+      <div class="field"><label class="fl">Fecha</label><input id="cdDate" type="date" value="${w?w.date:todayStr()}" max="${todayStr()}"></div>
+      <div class="field"><label class="fl">Tipo</label><select id="cdTipo">${CARDIO_TYPES.map(t=>`<option ${t===(c.tipo||'Correr')?'selected':''}>${t}</option>`).join('')}</select></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label class="fl">Duración (min)</label><input id="cdMin" type="number" inputmode="numeric" min="0" value="${c.min||''}" placeholder="ej. 30"></div>
+      <div class="field"><label class="fl">Distancia (km)</label><input id="cdKm" type="number" inputmode="decimal" min="0" step="0.01" value="${c.km||''}" placeholder="opcional"></div>
+    </div>
+    <div class="field"><label class="fl">Intensidad</label><select id="cdInt">${['Suave','Moderada','Intensa'].map(t=>`<option ${t===(c.int||'Moderada')?'selected':''}>${t}</option>`).join('')}</select></div>
+    <div class="grid2">
+      <div class="field"><label class="fl">FC promedio (ppm)</label><input id="cdFc" type="number" inputmode="numeric" min="0" value="${c.fc||''}" placeholder="opcional"></div>
+      <div class="field"><label class="fl">Calorías</label><input id="cdKcal" type="number" inputmode="numeric" min="0" value="${c.kcal||''}" placeholder="opcional"></div>
+    </div>
+    <div class="field"><label class="fl">Notas</label><input id="cdNote" value="${(c.note||'').replace(/"/g,'&quot;')}" placeholder="Ritmo, pasadas, sensaciones..."></div>
+    <button class="btn full" onclick="saveCardio(${w?`'${w.id}'`:'null'})">💾 Guardar cardio</button>`);
+}
+function saveCardio(id){
+  const min=+($('#cdMin').value||0);
+  if(!min){ alert('Cargá al menos la duración en minutos.'); return; }
+  const data={ tipo:$('#cdTipo').value, min, km:+($('#cdKm').value||0)||null, int:$('#cdInt').value,
+    fc:+($('#cdFc').value||0)||null, kcal:+($('#cdKcal').value||0)||null, note:$('#cdNote').value.trim() };
+  const date=$('#cdDate').value||todayStr();
+  let w=id?S.workouts.find(x=>x.id===id):null;
+  if(w){ w.date=date; w.name='Cardio · '+data.tipo; w.cardio=data; w._m=Date.now(); }
+  else { w={ id:uid(), date, dayIdx:-1, type:'cardio', name:'Cardio · '+data.tipo, done:true, exercises:[], cardio:data, _m:Date.now() }; S.workouts.push(w); }
+  save(); closeModal(); setView(currentView); flash('Cardio guardado 🏃');
+}
+function icon(n,s){s=s||22;const I={heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',dumbbell:'<line x1="6" y1="12" x2="18" y2="12"/><line x1="6" y1="8" x2="6" y2="16"/><line x1="3" y1="10" x2="3" y2="14"/><line x1="18" y1="8" x2="18" y2="16"/><line x1="21" y1="10" x2="21" y2="14"/>',chart:'<polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/>',book:'<path d="M3 4.5h6a3 3 0 0 1 3 3V20a2.5 2.5 0 0 0-2.5-2.5H3z"/><path d="M21 4.5h-6a3 3 0 0 0-3 3V20a2.5 2.5 0 0 1 2.5-2.5H21z"/>',settings:'<line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.2"/><circle cx="15" cy="16" r="2.2"/>',ball:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.7 2.7-1.4 4.5H9.7L8.3 10.2z"/><path d="M12 3.2v4.3M4.2 9.6l4 1.1M19.8 9.6l-4 1.1M7.2 18.8l2.4-3.6M16.8 18.8l-2.4-3.6"/>',moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'};return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block">'+(I[n]||'')+'</svg>';}
 function tplKeyFor(r){ if(!r) return 'rest'; if(r.name && String(r.name).indexOf('Full body ·')===0) return 'fb'; if(r.name && String(r.name).indexOf('Sin fútbol')===0) return 'nofut'; if(r.name && String(r.name).indexOf('Anselmi')===0) return 'anselmi'; if(r.name && String(r.name).indexOf('Pliometría')===0) return 'plio'; if(r.type==='rest')return 'rest'; if(r.type==='soccer')return 'soccer'; if(r.name===TEMPLATES.r2.name)return 'r2'; if(r.name===TEMPLATES.r3.name)return 'r3'; if(r.name===TEMPLATES.nolegs.name)return 'nolegs'; return 'r1'; }
 function rotateExercises(){
   [1,2,3,4,5,6,0].forEach(d=>{ const day=S.routine[d]; if(!day||day.type!=='gym') return;
@@ -832,10 +883,10 @@ function historyList(){
   if(!ws.length) return '<div class="empty">Aún no hay sesiones registradas.<br>¡Empieza la de hoy! 💪</div>';
   return ws.map(w=>{
     const vol=(w.exercises||[]).reduce((a,e)=>a+ (e.sets||[]).reduce((x,s)=>x+(+s.w||0)*(+s.r||0),0),0);
-    const tag=w.type==='gym'?'<span class="tag gym">GYM</span>':'<span class="tag soccer">FÚTBOL</span>';
+    const tag=w.type==='gym'?'<span class="tag gym">GYM</span>':w.type==='cardio'?'<span class="tag cardio">CARDIO</span>':'<span class="tag soccer">FÚTBOL</span>';
     return `<div class="daycard" onclick="viewWorkout('${w.id}')">
       <div class="dd" style="background:var(--card);color:var(--muted);font-size:11px">${w.date.slice(5).replace('-','/')}</div>
-      <div class="dn"><b>${w.name}</b><span>${w.type==='gym'? (w.exercises||[]).length+' ejercicios · '+fmt(vol)+' kg vol.':'⚽ '+(w.soccer?.goals||0)+' goles · 🅰️ '+(w.soccer?.assists||0)+' asist.'}</span></div>
+      <div class="dn"><b>${w.name}</b><span>${w.type==='cardio'? '🏃 '+cardioSummary(w) : w.type==='gym'? (w.exercises||[]).length+' ejercicios · '+fmt(vol)+' kg vol.':'⚽ '+(w.soccer?.goals||0)+' goles · 🅰️ '+(w.soccer?.assists||0)+' asist.'}</span></div>
       ${tag}
     </div>`;
   }).join('');
@@ -971,7 +1022,16 @@ function saveSession(){
 function viewWorkout(id){
   const w=S.workouts.find(x=>x.id===id); if(!w)return;
   let body;
-  if(w.type==='soccer'){
+  if(w.type==='cardio'){
+    const c=w.cardio||{};
+    body=`<div class="row" style="margin-bottom:12px">
+        <div class="stat" style="flex:1"><div class="v">${c.min||0}<small>min</small></div><div class="l">Duración</div></div>
+        <div class="stat" style="flex:1"><div class="v">${c.km?fmt(+c.km,2):'–'}<small>km</small></div><div class="l">Distancia</div></div>
+        <div class="stat" style="flex:1"><div class="v">${c.km&&c.min?paceStr(c.min,c.km):'–'}</div><div class="l">Ritmo /km</div></div>
+      </div>
+      <div class="note">Intensidad ${c.int||'-'}${c.fc?' · FC '+c.fc+' ppm':''}${c.kcal?' · '+c.kcal+' kcal':''}${c.note?'<br>📝 '+c.note:''}</div>
+      <button class="btn ghost full sm" style="margin-top:12px" onclick="openCardio('${w.id}')">✎ Editar</button>`;
+  } else if(w.type==='soccer'){
     body=`<div class="row" style="margin-bottom:12px">
         <div class="stat" style="flex:1"><div class="v">${w.soccer?.goals||0}</div><div class="l">⚽ Goles</div></div>
         <div class="stat" style="flex:1"><div class="v">${w.soccer?.assists||0}</div><div class="l">🅰️ Asist.</div></div>
@@ -987,6 +1047,7 @@ function viewWorkout(id){
     <p class="sub" style="margin-top:-4px">${w.date}</p>${body}
     <button class="btn danger full sm" style="margin-top:14px" onclick="delWorkout('${w.id}')">Eliminar sesión</button>`);
 }
+function paceStr(min,km){ const p=min/km; const m=Math.floor(p), sec=Math.round((p-m)*60); return m+':'+String(sec).padStart(2,'0'); }
 function delWorkout(id){ S.workouts=S.workouts.filter(w=>w.id!==id); save(); closeModal(); setView(currentView); }
 
 /* ---------- PROGRESO ---------- */
@@ -1001,9 +1062,10 @@ function viewProgreso(){
       <button class="${progTab==='fuerza'?'on':''}" onclick="progTab='fuerza';viewProgreso()">Fuerza</button>
       <button class="${progTab==='medidas'?'on':''}" onclick="progTab='medidas';viewProgreso()">Medidas</button>
       <button class="${progTab==='volumen'?'on':''}" onclick="progTab='volumen';viewProgreso()">Volumen</button>
+      <button class="${progTab==='cardio'?'on':''}" onclick="progTab='cardio';viewProgreso()">Cardio</button>
     </div>
     <div id="progBody"></div>`;
-  ({peso:progPeso, fuerza:progFuerza, medidas:progMedidas, volumen:progVolumen}[progTab])();
+  ({peso:progPeso, fuerza:progFuerza, medidas:progMedidas, volumen:progVolumen, cardio:progCardio}[progTab])();
 }
 function progPeso(){
   const bw=S.bodyweight.slice().sort((a,b)=>a.date.localeCompare(b.date));
@@ -1087,6 +1149,30 @@ function progVolumen(){
     <div class="card"><h3>📊 Volumen semanal (kg)</h3>${keys.length?'<canvas id="cV" height="200"></canvas>':'<div class="empty">Registra sesiones de gimnasio para ver tu volumen.</div>'}
       <p class="note" style="margin-top:12px">Volumen = Σ (peso × reps) de todas tus series. Subir el volumen poco a poco impulsa el crecimiento muscular.</p></div>`;
   if(keys.length) barChart('cV', keys.map(k=>k.split('-')[1]), keys.map(k=>Math.round(weeks[k])));
+}
+
+function progCardio(){
+  const list=cardioList().slice().sort((a,b)=>b.date.localeCompare(a.date));
+  if(!list.length){ $('#progBody').innerHTML='<div class="card"><div class="empty">Todavía no registraste cardio.<br>Usá "Registrar cardio" en Entrenar.</div></div>'; return; }
+  const weeks={};
+  list.forEach(w=>{ const d=new Date(w.date); const onejan=new Date(d.getFullYear(),0,1);
+    const wk=d.getFullYear()+'-S'+String(Math.ceil(((d-onejan)/86400000+onejan.getDay()+1)/7)).padStart(2,'0');
+    weeks[wk]=(weeks[wk]||0)+(+w.cardio?.min||0); });
+  const keys=Object.keys(weeks).sort().slice(-8);
+  const mo=todayStr().slice(0,7); const month=list.filter(w=>w.date.slice(0,7)===mo);
+  const mMin=month.reduce((a,w)=>a+(+w.cardio?.min||0),0), mKm=month.reduce((a,w)=>a+(+w.cardio?.km||0),0);
+  const byType={}; list.forEach(w=>{ const t=w.cardio?.tipo||'Otro'; byType[t]=(byType[t]||0)+(+w.cardio?.min||0); });
+  $('#progBody').innerHTML=`
+    <div class="grid3">
+      <div class="stat"><div class="v">${month.length}</div><div class="l">Sesiones del mes</div></div>
+      <div class="stat"><div class="v">${mMin}<small>min</small></div><div class="l">Minutos del mes</div></div>
+      <div class="stat"><div class="v">${fmt(mKm,1)}<small>km</small></div><div class="l">Km del mes</div></div>
+    </div>
+    <div class="card"><h3>📊 Minutos de cardio por semana</h3><canvas id="cC" height="200"></canvas>
+      <p class="note" style="margin-top:12px">Referencia de salud: 150 min semanales de intensidad moderada o 75 de intensa.</p></div>
+    <div class="card"><h3>🏷️ Por tipo</h3>${Object.keys(byType).sort((a,b)=>byType[b]-byType[a]).map(t=>`<div class="foodrow"><div class="fn"><b>${t}</b></div><div class="fc">${byType[t]} min</div></div>`).join('')}</div>
+    <div class="card"><h3>🗒️ Últimas sesiones</h3>${list.slice(0,10).map(w=>`<div class="daycard" onclick="viewWorkout('${w.id}')"><div class="dd" style="background:var(--card);color:var(--muted);font-size:11px">${w.date.slice(5).replace('-','/')}</div><div class="dn"><b>${w.cardio?.tipo||'Cardio'}</b><span>${cardioSummary(w)}</span></div><span class="tag cardio">CARDIO</span></div>`).join('')}</div>`;
+  barChart('cC', keys.map(k=>k.split('-')[1]), keys.map(k=>weeks[k]));
 }
 
 /* ---------- NUTRICIÓN ---------- */
